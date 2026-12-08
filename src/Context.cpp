@@ -85,14 +85,14 @@ CContext::CContext(v8::Handle<v8::Context> context)
 {
     v8::HandleScope handle_scope(v8::Isolate::GetCurrent());
 
-    m_context.Reset(context->GetIsolate(), context);
+    m_context.Reset(v8::Isolate::GetCurrent(), context);
 }
 
 CContext::CContext(const CContext& context)
 {
     v8::HandleScope handle_scope(v8::Isolate::GetCurrent());
 
-    m_context.Reset(context.Handle()->GetIsolate(), context.Handle());
+    m_context.Reset(v8::Isolate::GetCurrent(), context.Handle());
 }
 
 CContext::CContext(py::object global)

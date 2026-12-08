@@ -224,22 +224,39 @@ void CPythonObject::ThrowIf(v8::Isolate* isolate)
         v8::Local<v8::Private> privateKey_value = v8::Private::ForApi(isolate, key_value);
 
 #ifdef SUPPORT_TRACE_EXCEPTION_LIFECYCLE
-        error->ToObject(ctxt).ToLocalChecked()->SetPrivate(ctxt, privateKey_type, v8::External::New(isolate, ObjectTracer::Trace(error, new py::object(type)).Object()));
-        error->ToObject(ctxt).ToLocalChecked()->SetPrivate(ctxt, privateKey_value,v8::External::New(isolate, ObjectTracer::Trace(error, new py::object(value)).Object()));
+        error->ToObject(ctxt).ToLocalChecked()->SetPrivate(ctxt, privateKey_type, v8::External::New(isolate, ObjectTracer::Trace(error, new py::object(type)).Object() STPYV8_EXTERNAL_NEW_TAG));
+        error->ToObject(ctxt).ToLocalChecked()->SetPrivate(ctxt, privateKey_value,v8::External::New(isolate, ObjectTracer::Trace(error, new py::object(value)).Object() STPYV8_EXTERNAL_NEW_TAG));
 #else
-        error->ToObject(ctxt).ToLocalChecked()->SetPrivate(ctxt, privateKey_type, v8::External::New(isolate, new py::object(type)));
-        error->ToObject(ctxt).ToLocalChecked()->SetPrivate(ctxt, privateKey_value, v8::External::New(isolate, new py::object(value)));
+        error->ToObject(ctxt).ToLocalChecked()->SetPrivate(ctxt, privateKey_type, v8::External::New(isolate, new py::object(type) STPYV8_EXTERNAL_NEW_TAG));
+        error->ToObject(ctxt).ToLocalChecked()->SetPrivate(ctxt, privateKey_value, v8::External::New(isolate, new py::object(value) STPYV8_EXTERNAL_NEW_TAG));
 #endif
     }
 
     isolate->ThrowException(error);
 }
 
+// Since V8 14.x setter interceptors receive PropertyCallbackInfo<v8::Boolean>: success is
+// the default and only Set(false) is meaningful. The old void-returning setters echoed the
+// assigned Local<Value> back, which a Boolean ReturnValue cannot hold, so such values are
+// dropped here. (ReturnValue::Set is not SFINAE-friendly, hence the explicit overloads.)
+template <typename Info, typename V>
+static inline void SetCallbackResult(const Info& info, const V& value)
+{
+    info.GetReturnValue().Set(value);
+}
+
+template <typename S>
+static inline void SetCallbackResult(const v8::PropertyCallbackInfo<v8::Boolean>& info, const v8::Local<S>& value)
+{
+    if constexpr (std::is_base_of_v<v8::Boolean, S>)
+        info.GetReturnValue().Set(value);
+}
+
 #define _TERMINATE_CALLBACK_EXECUTION_CHECK(returnValue) \
   if(v8::Isolate::GetCurrent()->IsExecutionTerminating()) { \
     ::PyErr_Clear(); \
     ::PyErr_SetString(PyExc_RuntimeError, "execution is terminating"); \
-    info.GetReturnValue().Set(returnValue); \
+    SetCallbackResult(info, returnValue); \
     return v8::Intercepted::kNo; \
   }
 
@@ -248,14 +265,14 @@ void CPythonObject::ThrowIf(v8::Isolate* isolate)
                                     {
 #define END_HANDLE_EXCEPTION(value) } \
                                     END_HANDLE_PYTHON_EXCEPTION \
-                                    info.GetReturnValue().Set(value); \
+                                    SetCallbackResult(info, value); \
                                     return v8::Intercepted::kYes;
 
 #define _TERMINATE_CALLBACK_EXECUTION_CHECK_NO_INTERCEPT(returnValue) \
   if(v8::Isolate::GetCurrent()->IsExecutionTerminating()) { \
     ::PyErr_Clear(); \
     ::PyErr_SetString(PyExc_RuntimeError, "execution is terminating"); \
-    info.GetReturnValue().Set(returnValue); \
+    SetCallbackResult(info, returnValue); \
     return; \
   }
 
@@ -264,12 +281,12 @@ void CPythonObject::ThrowIf(v8::Isolate* isolate)
                                                  {
 #define END_HANDLE_EXCEPTION_NO_INTERCEPT(value) } \
                                                  END_HANDLE_PYTHON_EXCEPTION \
-                                                 info.GetReturnValue().Set(value); \
+                                                 SetCallbackResult(info, value); \
                                                  return;
 
-#define CALLBACK_RETURN_HANDLED(value) do { info.GetReturnValue().Set(value); return v8::Intercepted::kYes; } while(0);
-#define CALLBACK_RETURN_NOT_HANDLED(value) do { info.GetReturnValue().Set(value); return v8::Intercepted::kNo; } while(0);
-#define CALLBACK_RETURN_NO_INTERCEPT(value) do { info.GetReturnValue().Set(value); return; } while(0);
+#define CALLBACK_RETURN_HANDLED(value) do { SetCallbackResult(info, value); return v8::Intercepted::kYes; } while(0);
+#define CALLBACK_RETURN_NOT_HANDLED(value) do { SetCallbackResult(info, value); return v8::Intercepted::kNo; } while(0);
+#define CALLBACK_RETURN_NO_INTERCEPT(value) do { SetCallbackResult(info, value); return; } while(0);
 
 
 CPythonObject::CPythonObject()
@@ -354,7 +371,7 @@ v8::Intercepted CPythonObject::NamedGetter(v8::Local<v8::Name> prop, const v8::P
     END_HANDLE_EXCEPTION(v8::Undefined(info.GetIsolate()))
 }
 
-v8::Intercepted CPythonObject::NamedSetter(v8::Local<v8::Name> prop, v8::Local<v8::Value> value, const v8::PropertyCallbackInfo<void>& info)
+v8::Intercepted CPythonObject::NamedSetter(v8::Local<v8::Name> prop, v8::Local<v8::Value> value, const STPYV8_SETTER_INFO& info)
 {
     v8::HandleScope handle_scope(info.GetIsolate());
 
@@ -635,7 +652,7 @@ v8::Intercepted CPythonObject::IndexedGetter(uint32_t index, const v8::PropertyC
     END_HANDLE_EXCEPTION(v8::Undefined(info.GetIsolate()))
 }
 
-v8::Intercepted CPythonObject::IndexedSetter(uint32_t index, v8::Local<v8::Value> value, const v8::PropertyCallbackInfo<void>& info)
+v8::Intercepted CPythonObject::IndexedSetter(uint32_t index, v8::Local<v8::Value> value, const STPYV8_SETTER_INFO& info)
 {
     v8::HandleScope handle_scope(info.GetIsolate());
 
@@ -801,7 +818,7 @@ void CPythonObject::Caller(const v8::FunctionCallbackInfo<v8::Value>& info)
     {
         v8::Handle<v8::External> field = v8::Handle<v8::External>::Cast(info.Data());
 
-        self = *static_cast<py::object *>(field->Value());
+        self = *static_cast<py::object *>(field->Value(STPYV8_EXTERNAL_TAG));
     }
     else
     {
@@ -873,7 +890,7 @@ py::object CPythonObject::Unwrap(v8::Handle<v8::Object> obj)
 
     v8::Handle<v8::External> payload = v8::Handle<v8::External>::Cast(obj->GetInternalField(0));
 
-    return *static_cast<py::object *>(payload->Value());
+    return *static_cast<py::object *>(payload->Value(STPYV8_EXTERNAL_TAG));
 }
 
 void CPythonObject::Dispose(v8::Handle<v8::Value> value)
@@ -965,7 +982,7 @@ v8::Handle<v8::Value> CPythonObject::WrapInternal(py::object obj)
             py::object *object = new py::object(obj);
 
             v8::Handle<v8::Object> realInstance = instance.ToLocalChecked();
-            realInstance->SetInternalField(0, v8::External::New(isolate, object));
+            realInstance->SetInternalField(0, v8::External::New(isolate, object STPYV8_EXTERNAL_NEW_TAG));
 
             ObjectTracer::Trace(instance.ToLocalChecked(), object);
         }
@@ -1025,7 +1042,7 @@ v8::Handle<v8::Value> CPythonObject::WrapInternal(py::object obj)
         v8::Handle<v8::FunctionTemplate> func_tmpl = v8::FunctionTemplate::New(isolate);
         py::object *object = new py::object(obj);
 
-        func_tmpl->SetCallHandler(Caller, v8::External::New(isolate, object));
+        func_tmpl->SetCallHandler(Caller, v8::External::New(isolate, object STPYV8_EXTERNAL_NEW_TAG));
 
         if (PyType_Check(obj.ptr()))
         {
@@ -1053,7 +1070,7 @@ v8::Handle<v8::Value> CPythonObject::WrapInternal(py::object obj)
             py::object *object = new py::object(obj);
 
             v8::Handle<v8::Object> realInstance = instance.ToLocalChecked();
-            realInstance->SetInternalField(0, v8::External::New(isolate, object));
+            realInstance->SetInternalField(0, v8::External::New(isolate, object STPYV8_EXTERNAL_NEW_TAG));
 
 #ifdef SUPPORT_TRACE_LIFECYCLE
             ObjectTracer::Trace(instance.ToLocalChecked(), object);
@@ -1996,14 +2013,14 @@ LivingMap * ObjectTracer::GetLivingMapping(void)
 
     if (!value.IsEmpty())
     {
-        LivingMap *living = (LivingMap *) v8::External::Cast(*value.ToLocalChecked())->Value();
+        LivingMap *living = (LivingMap *) v8::External::Cast(*value.ToLocalChecked())->Value(STPYV8_EXTERNAL_TAG);
 
         if (living) return living;
     }
 
     std::unique_ptr<LivingMap> living(new LivingMap());
 
-    ctxt->Global()->SetPrivate(ctxt, privateKey, v8::External::New(v8::Isolate::GetCurrent(), living.get()));
+    ctxt->Global()->SetPrivate(ctxt, privateKey, v8::External::New(v8::Isolate::GetCurrent(), living.get() STPYV8_EXTERNAL_NEW_TAG));
 
     ContextTracer::Trace(ctxt, living.get());
 

@@ -24,3 +24,16 @@
 #  define ICU_DATA_SYSTEM nullptr
 #  define ICU_DATA_USER   nullptr
 #endif
+
+// V8 >= 14.x requires a type tag on v8::External::New / v8::External::Value.
+// Older V8 releases do not have the tag parameter, so hide the difference here.
+#include "v8-version.h"
+#if V8_MAJOR_VERSION >= 14
+#  define STPYV8_EXTERNAL_TAG v8::kExternalPointerTypeTagDefault
+#  define STPYV8_EXTERNAL_NEW_TAG , v8::kExternalPointerTypeTagDefault
+#  define STPYV8_SETTER_INFO v8::PropertyCallbackInfo<v8::Boolean>
+#else
+#  define STPYV8_EXTERNAL_TAG
+#  define STPYV8_EXTERNAL_NEW_TAG
+#  define STPYV8_SETTER_INFO v8::PropertyCallbackInfo<void>
+#endif

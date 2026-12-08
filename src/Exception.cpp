@@ -399,8 +399,8 @@ void ExceptionTranslator::Translate(CJavascriptException const& ex)
 
             if (!exc_type.IsEmpty() && !exc_value.IsEmpty())
             {
-                std::unique_ptr<py::object> type(static_cast<py::object *>(v8::Handle<v8::External>::Cast(exc_type.ToLocalChecked())->Value()));
-                std::unique_ptr<py::object> value(static_cast<py::object *>(v8::Handle<v8::External>::Cast(exc_value.ToLocalChecked())->Value()));
+                std::unique_ptr<py::object> type(static_cast<py::object *>(v8::Handle<v8::External>::Cast(exc_type.ToLocalChecked())->Value(STPYV8_EXTERNAL_TAG)));
+                std::unique_ptr<py::object> value(static_cast<py::object *>(v8::Handle<v8::External>::Cast(exc_value.ToLocalChecked())->Value(STPYV8_EXTERNAL_TAG)));
 
                 if(type != nullptr && value != nullptr) {
                     ::PyErr_SetObject(type->ptr(), value->ptr());
