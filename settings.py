@@ -24,7 +24,7 @@ gn_args = {
     "is_debug": "true" if os.environ.get("STPYV8_DEBUG") else "false",
     "treat_warnings_as_errors": "false",
     "use_custom_libcxx": "false",
-    "use_sysroot": "false" if platform.system() in ("Linux", ),
+    "use_sysroot": "false" if platform.system() in ("Linux", ) else "true",
     "v8_deprecation_warnings": "true",
     "v8_enable_disassembler": "false",
     "v8_enable_temporal_support": "false",
