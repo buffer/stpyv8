@@ -148,12 +148,31 @@ jobs:
             done
             echo "::endgroup::"
           done
+          echo "::group::relocation section types in stack_trace.o (CREL = 0x40000020)"
+          rm -f stack_trace.o; ar x "$A" stack_trace.o
+          readelf -S -W stack_trace.o | grep -iE "rela|crel|40000020|unknown" | head -8 || true
+          echo "::endgroup::"
           echo "::group::members the archive tools cannot parse"
           nm -A "$A" 2>&1 >/dev/null | head -20
           echo "::endgroup::"
       - name: Install dependencies
         run: |
           pip install --upgrade pip setuptools wheel auditwheel patchelf pytest pytest-order
+      - name: Select a CREL-capable linker
+        run: |
+          # Chromium's clang emits ELF CREL relocations; GNU ld < 2.43 cannot read them.
+          sudo apt-get update -qq
+          LLD_DIR=""
+          for v in 20 19; do
+            if sudo apt-get install -y -qq "lld-$v"; then LLD_DIR="/usr/lib/llvm-$v/bin"; break; fi
+          done
+          if [ -n "$LLD_DIR" ] && [ -x "$LLD_DIR/ld.lld" ]; then
+            "$LLD_DIR/ld.lld" --version
+            echo "STPYV8_LDFLAGS=-fuse-ld=lld -B$LLD_DIR -L/usr/lib -L/usr/lib/x86_64-linux-gnu" >> "$GITHUB_ENV"
+          else
+            echo "::warning::No lld-19/lld-20 available; falling back to GNU ld"
+            echo "STPYV8_LDFLAGS=-L/usr/lib -L/usr/lib/x86_64-linux-gnu" >> "$GITHUB_ENV"
+          fi
       - name: Build wheel
         run: |
           python setup.py sdist bdist_wheel --skip-build-v8 -d stpyv8-linux-wheelhouse-${{ matrix.python-version }}
