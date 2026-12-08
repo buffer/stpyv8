@@ -131,10 +131,26 @@ jobs:
       - name: Inspect restored V8 monolith (diagnostics)
         continue-on-error: true
         run: |
+          A="$GITHUB_WORKSPACE/v8/out.gn/x64.release.sample/obj/libv8_monolith.a"
           ld --version | head -1; g++ --version | head -1
+          echo "::group::duplicate member names in archive"
+          ar t "$A" | sort | uniq -cd | sort -rn | head -40
+          echo "::endgroup::"
           mkdir -p /tmp/monolith && cd /tmp/monolith
-          ar x "$GITHUB_WORKSPACE/v8/out.gn/x64.release.sample/obj/libv8_monolith.a" stack_trace.o stack_trace_posix.o
-          file stack_trace.o stack_trace_posix.o
+          for n in stack_trace.o stack_trace_posix.o; do
+            c=$(ar t "$A" | grep -cx "$n")
+            echo "::group::$n appears $c time(s)"
+            for i in $(seq 1 "$c"); do
+              rm -f "$n"; ar xN "$i" "$A" "$n"
+              echo "--- instance $i"; file "$n"
+              readelf -h "$n" 2>&1 | grep -E "Class|Machine|OS/ABI|Flags" || true
+              readelf -p .comment "$n" 2>&1 | head -4 || true
+            done
+            echo "::endgroup::"
+          done
+          echo "::group::members the archive tools cannot parse"
+          nm -A "$A" 2>&1 >/dev/null | head -20
+          echo "::endgroup::"
       - name: Install dependencies
         run: |
           pip install --upgrade pip setuptools wheel auditwheel patchelf pytest pytest-order
