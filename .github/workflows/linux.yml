@@ -167,7 +167,10 @@ jobs:
             if sudo apt-get install -y -qq "lld-$v"; then LLD_DIR="/usr/lib/llvm-$v/bin"; break; fi
           done
           if [ -n "$LLD_DIR" ] && [ -x "$LLD_DIR/ld.lld" ]; then
-            "$LLD_DIR/ld.lld" --version
+            # Put ld.lld on PATH so a bare -fuse-ld=lld (from LDFLAGS or extra_link_args) resolves.
+            sudo ln -sf "$LLD_DIR/ld.lld" /usr/local/bin/ld.lld
+            command -v ld.lld
+            ld.lld --version
             echo "STPYV8_LDFLAGS=-fuse-ld=lld -B$LLD_DIR -L/usr/lib -L/usr/lib/x86_64-linux-gnu" >> "$GITHUB_ENV"
           else
             echo "::warning::No lld-19/lld-20 available; falling back to GNU ld"
