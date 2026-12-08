@@ -48,6 +48,22 @@ jobs:
           echo "::group::v8"
           python setup.py v8
           echo "::endgroup::"
+      - name: Inspect Google V8 build output (diagnostics)
+        if: ${{ steps.restore-v8.outputs.cache-hit != 'true' }}
+        continue-on-error: true
+        run: |
+          OUT=v8/out.gn/x64.release.sample
+          echo "::group::args.gn"; cat $OUT/args.gn; echo "::endgroup::"
+          echo "::group::compiler"; v8/third_party/llvm-build/Release+Asserts/bin/clang++ --version; echo "::endgroup::"
+          echo "::group::object file types"
+          mkdir -p /tmp/monolith && cd /tmp/monolith
+          ar x "$GITHUB_WORKSPACE/$OUT/obj/libv8_monolith.a" stack_trace.o stack_trace_posix.o bits.o
+          file stack_trace.o stack_trace_posix.o bits.o
+          readelf -h stack_trace.o | grep -E "Class|Machine|Type" || true
+          echo "::endgroup::"
+          echo "::group::count of non-ELF members"
+          cd /tmp/monolith && ar x "$GITHUB_WORKSPACE/$OUT/obj/libv8_monolith.a" && file *.o | grep -vc "ELF 64-bit" || true
+          echo "::endgroup::"
       - name: Save Google V8 to cache
         uses: actions/cache/save@main
         if: ${{ steps.restore-v8.outputs.cache-hit != 'true' }}
@@ -112,6 +128,13 @@ jobs:
             v8/out.gn/x64.release.sample/icudtl.dat
             v8/include
           key: linux-build-v8-${{ needs.build-v8.outputs.v8-hash }}
+      - name: Inspect restored V8 monolith (diagnostics)
+        continue-on-error: true
+        run: |
+          ld --version | head -1; g++ --version | head -1
+          mkdir -p /tmp/monolith && cd /tmp/monolith
+          ar x "$GITHUB_WORKSPACE/v8/out.gn/x64.release.sample/obj/libv8_monolith.a" stack_trace.o stack_trace_posix.o
+          file stack_trace.o stack_trace_posix.o
       - name: Install dependencies
         run: |
           pip install --upgrade pip setuptools wheel auditwheel patchelf pytest pytest-order
