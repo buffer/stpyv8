@@ -176,6 +176,7 @@ elif os.name in ("posix",):
         os.environ["RANLIB"]="llvm-ranlib"
         os.environ["ARCHFLAGS"]="-arch x86_64"
         libraries.append("rt")
+        libraries.append("atomic")
         extra_compile_args.append("-std=c++2a")
         extra_compile_args.append("-Wno-comment")
         # extra_compile_args.append("-std=c++20")
