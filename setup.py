@@ -1,6 +1,7 @@
 #!/usr/bin/env python
 
 import logging
+import re
 import shutil
 import subprocess
 
@@ -142,7 +143,59 @@ def checkout_v8():
             exit(1)
 
 
+def pin_windows_sdk(sdk_include_dir=None):
+    """Make Chromium's build scripts use a Windows SDK that is actually installed.
+
+    build/toolchain/win/setup_toolchain.py and build/vs_toolchain.py hard-code one exact
+    SDK_VERSION and fail if that SDK is missing, which is the case on hosted CI images.
+    If the pinned SDK is not installed, pin the newest complete one that is.
+    """
+    if sdk_include_dir is None:
+        if os.name != "nt":
+            return
+
+        sdk_include_dir = os.path.join(
+            os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)"), "Windows Kits", "10", "Include"
+        )
+
+    if not os.path.isdir(sdk_include_dir):
+        return
+
+    def complete(version):
+        return all(os.path.isdir(os.path.join(sdk_include_dir, version, part)) for part in ("um", "ucrt", "shared"))
+
+    installed = sorted(
+        (d for d in os.listdir(sdk_include_dir) if re.fullmatch(r"10\.0\.\d+\.\d+", d) and complete(d)),
+        key=lambda d: tuple(int(p) for p in d.split(".")),
+    )
+
+    if not installed:
+        return
+
+    pin_re = re.compile(r"^(SDK_VERSION\s*=\s*)'([^']*)'", re.MULTILINE)
+
+    for rel in ("build/toolchain/win/setup_toolchain.py", "build/vs_toolchain.py"):
+        path = os.path.join(V8_HOME, *rel.split("/"))
+        if not os.path.exists(path):
+            continue
+
+        with open(path, newline="", encoding="utf-8") as f:
+            text = f.read()
+
+        match = pin_re.search(text)
+        if not match or match.group(2) in installed:
+            continue
+
+        new_text = pin_re.sub(lambda m: f"{m.group(1)}'{installed[-1]}'", text)
+        with open(path, "w", newline="", encoding="utf-8") as f:
+            f.write(new_text)
+
+        print(f"Windows SDK {match.group(2)} is not installed; pinned {rel} to {installed[-1]}")
+
+
 def build_v8():
+    pin_windows_sdk()
+
     # cmd.exe does not treat single quotes as quoting, so use double quotes on Windows.
     # (The Windows GN args contain no embedded quotes; the POSIX ones do, e.g. target_cpu="x64".)
     quote = '"' if os.name == "nt" else "'"
