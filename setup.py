@@ -143,7 +143,10 @@ def checkout_v8():
 
 
 def build_v8():
-    args = f'gen {os.path.join("out.gn", "x64.release.sample")} --args=\'{GN_ARGS}\''
+    # cmd.exe does not treat single quotes as quoting, so use double quotes on Windows.
+    # (The Windows GN args contain no embedded quotes; the POSIX ones do, e.g. target_cpu="x64".)
+    quote = '"' if os.name == "nt" else "'"
+    args = f'gen {os.path.join("out.gn", "x64.release.sample")} --args={quote}{GN_ARGS}{quote}'
     success, _, __ = exec_cmd(
         os.path.join(DEPOT_HOME, "gn"),
         args,
