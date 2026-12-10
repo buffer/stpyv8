@@ -44,6 +44,7 @@ gn_args = {
     "v8_enable_gdbjit": "false",
     "v8_enable_i18n_support": "true",
     "v8_enable_pointer_compression": "false",
+    # "v8_enable_pointer_compression_shared_cage": "false",
     "v8_enable_sandbox": "false",
     "v8_enable_snapshot_compression": "false",
     "v8_enable_temporal_support": "false",
@@ -127,6 +128,8 @@ STPYV8_BOOST_PYTHON = os.getenv(
 )
 
 if os.name in ("nt",):
+    gn_args["v8_enable_pointer_compression_shared_cage"] = "false"
+
     include_dirs.add(os.path.join(V8_HOME, "include"))
     library_dirs.add(os.path.join(V8_HOME, "out.gn", "x64.release.sample", "obj"))
 
@@ -169,27 +172,30 @@ elif os.name in ("posix",):
     extra_compile_args.append("-DCPPGC_CAGED_HEAP")
 
     if platform.system() in ("Linux",):
-        # os.environ["CC"]="clang"
-        # os.environ["CXX"]="clang++"
         os.environ["AR"]="llvm-ar"
         os.environ["NM"]="llvm-nm"
         os.environ["RANLIB"]="llvm-ranlib"
         os.environ["ARCHFLAGS"]="-arch x86_64"
+
         libraries.append("rt")
         libraries.append("atomic")
+
         extra_compile_args.append("-std=c++2a")
         extra_compile_args.append("-Wno-comment")
-        # extra_compile_args.append("-std=c++20")
+
         extra_link_args.append("-L/usr/lib/x86_64-linux-gnu")
         extra_link_args.append("-L/usr/local/lib")
         extra_link_args.append("-fuse-ld=lld")
     else:
-        os.environ["MACOSX_DEPLOYMENT_TARGET"]="14.0"
+        os.environ["MACOSX_DEPLOYMENT_TARGET"]="26.0"
+
         extra_compile_args.append("-std=c++20")
         extra_compile_args.append("-stdlib=libc++")
+        extra_compile_args.append("-Wno-macro-redefined")
+
         extra_link_args.append("-stdlib=libc++")
         extra_link_args.append("-headerpad_max_install_names")
-        extra_compile_args.append("-Wno-macro-redefined")
+
         # include_dirs.add("/opt/homebrew/Cellar/boost/1.92.0/include")
 
 
