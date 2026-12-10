@@ -142,7 +142,6 @@ def checkout_v8():
         if not success:
             exit(1)
 
-
 def pin_windows_sdk(sdk_include_dir=None):
     """Make Chromium's build scripts use a Windows SDK that is actually installed.
 
@@ -173,7 +172,6 @@ def pin_windows_sdk(sdk_include_dir=None):
         return
 
     pin_re = re.compile(r"^(SDK_VERSION\s*=\s*)'([^']*)'", re.MULTILINE)
-
     for rel in ("build/toolchain/win/setup_toolchain.py", "build/vs_toolchain.py"):
         path = os.path.join(V8_HOME, *rel.split("/"))
         if not os.path.exists(path):
@@ -191,6 +189,42 @@ def pin_windows_sdk(sdk_include_dir=None):
             f.write(new_text)
 
         print(f"Windows SDK {match.group(2)} is not installed; pinned {rel} to {installed[-1]}")
+
+    # Chromium also hard-codes NTDDI_VERSION=NTDDI_WIN11_<codename> to match its pinned SDK.
+    # An SDK that does not define that constant makes the preprocessor treat it as 0, which
+    # hides most version-guarded Windows types (e.g. FILE_INFO_BY_HANDLE_CLASS).
+    setup_toolchain = os.path.join(V8_HOME, "build", "toolchain", "win", "setup_toolchain.py")
+    gn_file = os.path.join(V8_HOME, "build", "config", "win", "BUILD.gn")
+
+    if not (os.path.exists(setup_toolchain) and os.path.exists(gn_file)):
+        return
+
+    with open(setup_toolchain, newline="", encoding="utf-8") as f:
+        used = pin_re.search(f.read())
+
+    header = os.path.join(sdk_include_dir, used.group(2), "shared", "sdkddkver.h") if used else None
+    if not header or not os.path.exists(header):
+        return
+
+    with open(header, encoding="utf-8", errors="ignore") as f:
+        defined = {
+            m.group(1): int(m.group(2), 16)
+            for m in re.finditer(r"^\s*#\s*define\s+(NTDDI_WIN11_[A-Z0-9]+)\s+\(?(0x[0-9A-Fa-f]+)", f.read(), re.MULTILINE)
+        }
+
+    if not defined:
+        return
+
+    with open(gn_file, newline="", encoding="utf-8") as f:
+        gn_text = f.read()
+
+    ntddi = re.search(r'"NTDDI_VERSION=(NTDDI_WIN11_[A-Z0-9]+)"', gn_text)
+    if ntddi and ntddi.group(1) not in defined:
+        newest = max(defined, key=defined.get)
+        with open(gn_file, "w", newline="", encoding="utf-8") as f:
+            f.write(gn_text.replace(ntddi.group(0), f'"NTDDI_VERSION={newest}"'))
+
+        print(f"{ntddi.group(1)} is not defined by SDK {used.group(2)}; using {newest} in build/config/win/BUILD.gn")
 
 
 def build_v8():
