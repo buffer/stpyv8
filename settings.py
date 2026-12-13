@@ -1,6 +1,6 @@
-import sys
 import os
 import platform
+import sys
 
 STPYV8_HOME = os.path.dirname(os.path.realpath(__file__))
 DEPOT_HOME = os.environ.get("DEPOT_HOME", os.path.join(STPYV8_HOME, "depot_tools"))
@@ -22,23 +22,19 @@ gn_args = {
     "clang_use_chrome_plugins": "false",
     "dcheck_always_on": "false",
     "enable_rust": "false",
-    # "is_asan": "false",
     "is_cfi": "false",
     "is_clang": "true",
     "is_component_build": "false",
     "is_debug": "true" if os.environ.get("STPYV8_DEBUG") else "false",
     "strip_debug_info": "true",
     "treat_warnings_as_errors": "false",
-    # "use_clang_modules": "false",
     "use_custom_libcxx": "false",
     "use_rtti": "false",
     "use_sysroot": "false",
-    "use_thin_archive": "false",
     "use_thin_lto": "false",
     "v8_deprecation_warnings": "false",
     "v8_enable_backtrace": "false",
     "v8_enable_builtins_optimization": "false" if platform.system() in ("Darwin", ) else "true",
-    "v8_enable_cppgc": "true",
     "v8_enable_disassembler": "false",
     "v8_enable_ecma402_icu4x": "false",
     "v8_enable_gdbjit": "false",
@@ -99,7 +95,7 @@ def get_libboost_python_name():
     platform_info = {}
 
     with open("/etc/lsb-release", encoding="utf-8", mode="r") as fd:
-        for line in fd.readlines():
+        for line in fd:
             s = line.strip()
             p = s.split("=")
 
@@ -169,10 +165,10 @@ elif os.name in ("posix",):
     extra_compile_args.append("-DCPPGC_CAGED_HEAP")
 
     if platform.system() in ("Linux",):
-        os.environ["AR"]="llvm-ar"
-        os.environ["NM"]="llvm-nm"
-        os.environ["RANLIB"]="llvm-ranlib"
-        os.environ["ARCHFLAGS"]="-arch x86_64"
+        os.environ["AR"] = "llvm-ar"
+        os.environ["NM"] = "llvm-nm"
+        os.environ["RANLIB"] = "llvm-ranlib"
+        os.environ["ARCHFLAGS"] = "-arch x86_64"
 
         libraries.append("rt")
         libraries.append("atomic")
@@ -184,7 +180,7 @@ elif os.name in ("posix",):
         extra_link_args.append("-L/usr/local/lib")
         extra_link_args.append("-fuse-ld=lld")
     else:
-        os.environ["MACOSX_DEPLOYMENT_TARGET"]="26.0"
+        os.environ["MACOSX_DEPLOYMENT_TARGET"] = "26.0"
 
         extra_compile_args.append("-std=c++20")
         extra_compile_args.append("-stdlib=libc++")
@@ -193,7 +189,7 @@ elif os.name in ("posix",):
         extra_link_args.append("-stdlib=libc++")
         extra_link_args.append("-headerpad_max_install_names")
 
-        # include_dirs.add("/opt/homebrew/Cellar/boost/1.92.0/include")
+        # include_dirs.add("/opt/homebrew/Cellar/boost/1.92.0_1/include")
 
 
 if platform.system() == "Windows":
