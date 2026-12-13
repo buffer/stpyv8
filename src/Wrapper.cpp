@@ -421,14 +421,14 @@ v8::Intercepted CPythonObject::NamedSetter(v8::Local<v8::Name> prop, v8::Local<v
 
                 setter(newval);
 
-                CALLBACK_RETURN_HANDLED(value);
+                CALLBACK_RETURN_HANDLED(true);
             }
         }
 #endif
         obj.attr(*name) = newval;
     }
 
-    CALLBACK_RETURN_HANDLED(value);
+    CALLBACK_RETURN_HANDLED(true);
     END_HANDLE_EXCEPTION(v8::Boolean::New(info.GetIsolate(), false));
 }
 
@@ -674,7 +674,7 @@ v8::Intercepted CPythonObject::IndexedSetter(uint32_t index, v8::Local<v8::Value
             info.GetIsolate()->ThrowException(v8::Exception::Error(v8::String::NewFromUtf8(info.GetIsolate(), "fail to set named value").ToLocalChecked()));
     }
 
-    CALLBACK_RETURN_HANDLED(value);
+    CALLBACK_RETURN_HANDLED(true);
     END_HANDLE_EXCEPTION(v8::Boolean::New(info.GetIsolate(), false))
 }
 
