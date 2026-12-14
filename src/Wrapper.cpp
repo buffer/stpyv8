@@ -811,9 +811,11 @@ void CPythonObject::Caller(const v8::FunctionCallbackInfo<v8::Value>& info)
 
     py::object self;
 
-    if (!info.Data().IsEmpty() && info.Data()->IsExternal())
+    v8::Local<v8::Data> data = info.DataV2();
+
+    if (!data.IsEmpty() && data->IsValue() && data.As<v8::Value>()->IsExternal())
     {
-        v8::Handle<v8::External> field = v8::Handle<v8::External>::Cast(info.Data());
+        v8::Local<v8::External> field = data.As<v8::External>();
 
         self = *static_cast<py::object *>(field->Value(v8::kExternalPointerTypeTagDefault));
     }
