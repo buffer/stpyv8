@@ -1,9 +1,10 @@
-#!/usr/bin/env python
-# -*- coding: utf-8 -*-
+"""test_Thread."""
 
-import time
 import threading
+import time
 import unittest
+from typing import ClassVar
+
 import pytest
 
 import STPyV8
@@ -25,10 +26,9 @@ class TestThread(unittest.TestCase):
         g = Global()
 
         def run():
-            with STPyV8.JSIsolate():
-                with STPyV8.JSContext(g) as ctxt:
-                    ctxt.eval(
-                        """
+            with STPyV8.JSIsolate(), STPyV8.JSContext(g) as ctxt:
+                ctxt.eval(
+                    """
                         started.wait();
 
                         for (i=0; i<10; i++)
@@ -38,7 +38,7 @@ class TestThread(unittest.TestCase):
 
                         finished.release();
                     """
-                    )
+                )
 
         t = threading.Thread(target=run)
         t.start()
@@ -58,7 +58,7 @@ class TestThread(unittest.TestCase):
     @pytest.mark.order(2)
     def testMultiJavascriptThread(self):
         class Global(STPyV8.JSContext):
-            result = []
+            result: ClassVar[list] = []
 
             def add(self, value):
                 with STPyV8.JSUnlocker():
@@ -67,14 +67,13 @@ class TestThread(unittest.TestCase):
         g = Global()
 
         def run():
-            with STPyV8.JSIsolate():
-                with STPyV8.JSContext(g) as ctxt:
-                    ctxt.eval(
-                        """
+            with STPyV8.JSIsolate(), STPyV8.JSContext(g) as ctxt:
+                ctxt.eval(
+                    """
                         for (i=0; i<10; i++)
                             add(i);
                     """
-                    )
+                )
 
         threads = [threading.Thread(target=run), threading.Thread(target=run)]
 

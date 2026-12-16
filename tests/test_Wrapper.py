@@ -1,10 +1,10 @@
-#!/usr/bin/env python
-# -*- coding: utf-8 -*-
+"""test_Wrapper."""
 
-import sys
-import os
 import datetime
+import os
+import sys
 import unittest
+
 import pytest
 
 import STPyV8
@@ -275,48 +275,45 @@ class TestWrapper(unittest.TestCase):
             try:
                 ctxt.eval('throw "test"')
                 self.fail()
-            except Exception:  # pylint:disable=broad-except
+            except Exception:  # noqa: BLE001
                 self.assertTrue(STPyV8.JSError, sys.exc_info()[0])
 
     def testErrorInfo(self):
-        with STPyV8.JSContext():
-            with STPyV8.JSEngine() as engine:
-                try:
-                    engine.compile(
-                        """
+        with STPyV8.JSContext(), STPyV8.JSEngine() as engine:
+            try:
+                engine.compile(
+                    """
                         function hello()
                         {
                             throw Error("hello world");
                         }
 
                         hello();""",
-                        "test",
-                        10,
-                        10,
-                    ).run()
-                    self.fail()
-                except STPyV8.JSError as e:
-                    self.assertTrue(
-                        "JSError: Error: hello world ( test @ 14 : 28 )  ->" in str(e)
-                    )
-                    self.assertEqual("Error", e.name)
-                    self.assertEqual("hello world", e.message)
-                    self.assertEqual("test", e.scriptName)
-                    self.assertEqual(14, e.lineNum)
-                    self.assertEqual(96, e.startPos)
-                    self.assertEqual(97, e.endPos)
-                    self.assertEqual(28, e.startCol)
-                    self.assertEqual(29, e.endCol)
-                    self.assertEqual(
-                        'throw Error("hello world");', e.sourceLine.strip()
-                    )
+                    "test",
+                    10,
+                    10,
+                ).run()
+                self.fail()
+            except STPyV8.JSError as e:
+                self.assertTrue(
+                    "JSError: Error: hello world ( test @ 14 : 28 )  ->" in str(e)
+                )
+                self.assertEqual("Error", e.name)
+                self.assertEqual("hello world", e.message)
+                self.assertEqual("test", e.scriptName)
+                self.assertEqual(14, e.lineNum)
+                self.assertEqual(96, e.startPos)
+                self.assertEqual(97, e.endPos)
+                self.assertEqual(28, e.startCol)
+                self.assertEqual(29, e.endCol)
+                self.assertEqual('throw Error("hello world");', e.sourceLine.strip())
 
-                    self.assertEqual(
-                        "Error: hello world\n"
-                        + "    at hello (test:14:35)\n"
-                        + "    at test:17:25",
-                        e.stackTrace,
-                    )
+                self.assertEqual(
+                    "Error: hello world\n"
+                    + "    at hello (test:14:35)\n"
+                    + "    at test:17:25",
+                    e.stackTrace,
+                )
 
     def testParseStack(self):
         self.assertEqual(
@@ -343,7 +340,7 @@ class TestWrapper(unittest.TestCase):
 
     def testStackTrace(self):
         class Global(STPyV8.JSClass):
-            def GetCurrentStackTrace(self, limit):  # pylint:disable=no-self-use
+            def GetCurrentStackTrace(self, limit):
                 return STPyV8.JSStackTrace.GetCurrentStackTrace(
                     limit, STPyV8.JSStackTrace.Options.Detailed
                 )
@@ -376,8 +373,7 @@ class TestWrapper(unittest.TestCase):
                 "test.a (4:28)\n.eval (1:1) eval\ntest.b (8:28) constructor\ntest.c (12:28)",
                 "\n".join(
                     [
-                        "%s.%s (%d:%d)%s%s"
-                        % (
+                        "{}.{} ({}:{}){}{}".format(
                             f.scriptName,
                             f.funcName,
                             f.lineNum,
@@ -392,7 +388,7 @@ class TestWrapper(unittest.TestCase):
 
     def testPythonException(self):
         class Global(STPyV8.JSClass):
-            def raiseException(self):  # pylint:disable=no-self-use
+            def raiseException(self):
                 raise RuntimeError("Hello")
 
         with STPyV8.JSContext(Global()) as ctxt:
@@ -419,19 +415,19 @@ class TestWrapper(unittest.TestCase):
             pass
 
         class Global(STPyV8.JSClass):
-            def raiseIndexError(self):  # pylint:disable=no-self-use
-                return [1, 2, 3][5]
+            def raiseIndexError(self):
+                return [1, 2, 3][5]  # noqa: PLE0643
 
-            def raiseAttributeError(self):  # pylint:disable=no-self-use
+            def raiseAttributeError(self):
                 None.hello()
 
-            def raiseSyntaxError(self):  # pylint:disable=no-self-use
-                eval("???")  # pylint:disable=eval-used
+            def raiseSyntaxError(self):
+                eval("???")
 
-            def raiseTypeError(self):  # pylint:disable=no-self-use
+            def raiseTypeError(self):
                 int(sys)
 
-            def raiseNotImplementedError(self):  # pylint:disable=no-self-use
+            def raiseNotImplementedError(self):
                 raise NotImplementedError("Not supported")
 
             def raiseExceptions(self):
@@ -439,39 +435,34 @@ class TestWrapper(unittest.TestCase):
 
         with STPyV8.JSContext(Global()) as ctxt:
             ctxt.eval("try { this.raiseIndexError(); } catch (e) { msg = e; }")
-
             self.assertEqual(
-                "RangeError: list index out of range", str(ctxt.locals.msg)
+                "RangeError: list index out of range",
+                str(ctxt.locals.msg),
             )
 
             ctxt.eval("try { this.raiseAttributeError(); } catch (e) { msg = e; }")
-
             self.assertEqual(
                 "ReferenceError: 'NoneType' object has no attribute 'hello'",
                 str(ctxt.locals.msg),
             )
 
             ctxt.eval("try { this.raiseSyntaxError(); } catch (e) { msg = e; }")
-
-            self.assertEqual("SyntaxError: invalid syntax", str(ctxt.locals.msg))
+            self.assertEqual(
+                "SyntaxError: invalid syntax",
+                str(ctxt.locals.msg),
+            )
 
             ctxt.eval("try { this.raiseTypeError(); } catch (e) { msg = e; }")
-
-            if sys.version_info.major >= 3:
-                if sys.version_info.minor > 9:
-                    self.assertEqual(
-                        "TypeError: int() argument must be a string, a bytes-like object or a real number, not 'module'",
-                        str(ctxt.locals.msg),
-                    )
-                else:
-                    self.assertEqual(
-                        "TypeError: int() argument must be a string, a bytes-like object or a number, not 'module'",
-                        str(ctxt.locals.msg),
-                    )
+            self.assertEqual(
+                "TypeError: int() argument must be a string, a bytes-like object or a real number, not 'module'",
+                str(ctxt.locals.msg),
+            )
 
             ctxt.eval("try { this.raiseNotImplementedError(); } catch (e) { msg = e; }")
-
-            self.assertEqual("Error: Not supported", str(ctxt.locals.msg))
+            self.assertEqual(
+                "Error: Not supported",
+                str(ctxt.locals.msg),
+            )
 
             self.assertRaises(TestException, ctxt.eval, "this.raiseExceptions();")
 
@@ -723,18 +714,17 @@ class TestWrapper(unittest.TestCase):
 
     def testForEach(self):
         class NamedClass:
-            foo = 1  # pylint:disable=disallowed-name
+            foo = 1
 
             def __init__(self):
-                self.bar = 2  # pylint:disable=disallowed-name
+                self.bar = 2
 
             @property
             def foobar(self):
                 return self.foo + self.bar
 
         def gen(x):
-            for i in range(x):
-                yield i
+            yield from range(x)
 
         with STPyV8.JSContext() as ctxt:
             func = ctxt.eval(
@@ -747,9 +737,7 @@ class TestWrapper(unittest.TestCase):
             })"""
             )
 
-            self.assertTrue(
-                set(["bar", "foo", "foobar"]).issubset(set(func(NamedClass())))
-            )
+            self.assertTrue({"bar", "foo", "foobar"}.issubset(set(func(NamedClass()))))
             self.assertEqual(["0", "1", "2"], list(func([1, 2, 3])))
             self.assertEqual(["0", "1", "2"], list(func((1, 2, 3))))
             self.assertEqual(["1", "2", "3"], list(func({"1": 1, "2": 2, "3": 3})))
@@ -927,13 +915,13 @@ class TestWrapper(unittest.TestCase):
 
             self.assertEqual("Test Value B", ctxt.locals.test)
 
-    def _testReferenceCount(self):
+    def testReferenceCount(self):
         class Hello:
             def say(self):
                 pass
 
             def __del__(self):
-                owner.deleted = True  # pylint:disable=undefined-variable
+                owner.deleted = True  # noqa: F821
 
         def test():
             with STPyV8.JSContext() as ctxt:
@@ -941,11 +929,11 @@ class TestWrapper(unittest.TestCase):
 
                 obj = Hello()
 
-                self.assertEqual(2, sys.getrefcount(obj))
+                self.assertEqual(1, sys.getrefcount(obj))
 
                 fn(obj)
 
-                self.assertEqual(4, sys.getrefcount(obj))
+                self.assertEqual(3, sys.getrefcount(obj))
 
                 del obj
 
@@ -970,15 +958,14 @@ class TestWrapper(unittest.TestCase):
 
     @pytest.mark.skipif(STPYV8_DEBUG, reason="Not a test for debug mode")
     def testMemoryLeak(self):
-        with STPyV8.JSIsolate():
-            with STPyV8.JSContext() as ctxt:
-                inner = ctxt.eval("i => Array(1<<20).fill(i)")
-                outer = ctxt.eval("o => o[0]")
+        with STPyV8.JSIsolate(), STPyV8.JSContext() as ctxt:
+            inner = ctxt.eval("i => Array(1<<20).fill(i)")
+            outer = ctxt.eval("o => o[0]")
 
-                for i in range(1000):
-                    outer(inner(i))
+            for i in range(1000):
+                outer(inner(i))
 
-                self.assertEqual(999, i)
+            self.assertEqual(999, i)
 
     def testNamedSetter(self):
         class Obj(STPyV8.JSClass):
@@ -1081,13 +1068,13 @@ class TestWrapper(unittest.TestCase):
 
     def testUndefined(self):
         class Global(STPyV8.JSClass):
-            def returnNull(self):  # pylint:disable=no-self-use
+            def returnNull(self):
                 return STPyV8.JSNull()
 
-            def returnUndefined(self):  # pylint:disable=no-self-use
+            def returnUndefined(self):
                 return STPyV8.JSUndefined()
 
-            def returnNone(self):  # pylint:disable=no-self-use
+            def returnNone(self):
                 return None
 
         with STPyV8.JSContext(Global()) as ctxt:

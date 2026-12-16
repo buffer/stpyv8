@@ -1,7 +1,7 @@
-#!/usr/bin/env python
-# -*- coding: utf-8 -*-
+"""test_Engine."""
 
 import unittest
+from typing import ClassVar
 
 import STPyV8
 
@@ -13,16 +13,15 @@ class TestEngine(unittest.TestCase):
             self.assertFalse(STPyV8.JSEngine.dead)
 
     def testCompile(self):
-        with STPyV8.JSContext():
-            with STPyV8.JSEngine() as engine:
-                s = engine.compile("1+2")
+        with STPyV8.JSContext(), STPyV8.JSEngine() as engine:
+            s = engine.compile("1+2")
 
-                self.assertTrue(isinstance(s, STPyV8.JSScript))
+            self.assertTrue(isinstance(s, STPyV8.JSScript))
 
-                self.assertEqual("1+2", s.source)
-                self.assertEqual(3, int(s.run()))
+            self.assertEqual("1+2", s.source)
+            self.assertEqual(3, int(s.run()))
 
-                self.assertRaises(SyntaxError, engine.compile, "1+")
+            self.assertRaises(SyntaxError, engine.compile, "1+")
 
     def testUnicodeSource(self):
         class Global(STPyV8.JSClass):
@@ -36,9 +35,8 @@ class TestEngine(unittest.TestCase):
 
         g = Global()
 
-        with STPyV8.JSContext(g) as ctxt:
-            with STPyV8.JSEngine() as engine:
-                src = """
+        with STPyV8.JSContext(g) as ctxt, STPyV8.JSEngine() as engine:
+            src = """
                 function 函数() { return 变量.length; }
 
                 函数();
@@ -46,32 +44,32 @@ class TestEngine(unittest.TestCase):
                 var func = function () {};
                 """
 
-                s = engine.compile(src)
+            s = engine.compile(src)
 
-                self.assertTrue(isinstance(s, STPyV8.JSScript))
+            self.assertTrue(isinstance(s, STPyV8.JSScript))
 
-                self.assertEqual(src, s.source)
-                self.assertEqual(2, s.run())
+            self.assertEqual(src, s.source)
+            self.assertEqual(2, s.run())
 
-                func_name = "函数"
+            func_name = "函数"
 
-                self.assertTrue(hasattr(ctxt.locals, func_name))
+            self.assertTrue(hasattr(ctxt.locals, func_name))
 
-                func = getattr(ctxt.locals, func_name)
+            func = getattr(ctxt.locals, func_name)
 
-                self.assertTrue(isinstance(func, STPyV8.JSFunction))
+            self.assertTrue(isinstance(func, STPyV8.JSFunction))
 
-                self.assertEqual(func_name, func.name)
-                self.assertEqual("", func.resname)
-                self.assertEqual(1, func.linenum)
+            self.assertEqual(func_name, func.name)
+            self.assertEqual("", func.resname)
+            self.assertEqual(1, func.linenum)
 
-                var_name = "变量"
+            var_name = "变量"
 
-                setattr(ctxt.locals, var_name, "测试长字符串")
+            setattr(ctxt.locals, var_name, "测试长字符串")
 
-                self.assertEqual(6, func())
+            self.assertEqual(6, func())
 
-                self.assertEqual("func", ctxt.locals.func.inferredname)
+            self.assertEqual("func", ctxt.locals.func.inferredname)
 
     def testEval(self):
         with STPyV8.JSContext() as ctxt:
@@ -116,8 +114,8 @@ class TestEngine(unittest.TestCase):
 
     def testPythonWrapper(self):
         class Global(STPyV8.JSClass):
-            s = [1, 2, 3]
-            d = {"a": {"b": "c"}, "d": ["e", "f"]}
+            s: ClassVar[list] = [1, 2, 3]
+            d: ClassVar[dict] = {"a": {"b": "c"}, "d": ["e", "f"]}
 
         g = Global()
 
@@ -141,57 +139,17 @@ class TestEngine(unittest.TestCase):
             self.assertEqual(4, g.d["a"]["q"])
             self.assertEqual(None, ctxt.eval("d.d"))
 
-    def _testMemoryAllocationCallback(self):
-        alloc = {}
-
-        def callback(space, action, size):
-            alloc[(space, action)] = alloc.setdefault((space, action), 0) + size
-
-        STPyV8.JSEngine.setMemoryAllocationCallback(callback)
-
-        with STPyV8.JSContext() as ctxt:
-            self.assertFalse(
-                (STPyV8.JSObjectSpace.Code, STPyV8.JSAllocationAction.alloc) in alloc
-            )
-
-            ctxt.eval("var o = new Array(1000);")
-
-            self.assertTrue(
-                (STPyV8.JSObjectSpace.Code, STPyV8.JSAllocationAction.alloc) in alloc
-            )
-
-        STPyV8.JSEngine.setMemoryAllocationCallback(None)
-
-    def _testOutOfMemory(self):
-        with STPyV8.JSIsolate():
-            STPyV8.JSEngine.setMemoryLimit(
-                max_young_space_size=16 * 1024, max_old_space_size=4 * 1024 * 1024
-            )
-
-            with STPyV8.JSContext() as ctxt:
-                STPyV8.JSEngine.ignoreOutOfMemoryException()
-
-                ctxt.eval("var a = new Array(); while(true) a.push(a);")
-
-                self.assertTrue(ctxt.hasOutOfMemoryException)
-
-                STPyV8.JSEngine.setMemoryLimit()
-
-                STPyV8.JSEngine.collect()
-
     def testStackLimit(self):
-        with STPyV8.JSIsolate():
-            with STPyV8.JSContext() as ctxt:
-                STPyV8.JSEngine.setStackLimit(256 * 1024)
-                oldStackSize = ctxt.eval(
-                    "var maxStackSize = function(i){try{(function m(){++i&&m()}())}catch(e){return i}}(0); maxStackSize"
-                )
+        with STPyV8.JSIsolate(), STPyV8.JSContext() as ctxt:
+            STPyV8.JSEngine.setStackLimit(256 * 1024)
+            oldStackSize = ctxt.eval(
+                "var maxStackSize = function(i){try{(function m(){++i&&m()}())}catch(e){return i}}(0); maxStackSize"
+            )
 
-        with STPyV8.JSIsolate():
-            with STPyV8.JSContext() as ctxt:
-                STPyV8.JSEngine.setStackLimit(512 * 1024)
-                newStackSize = ctxt.eval(
-                    "var maxStackSize = function(i){try{(function m(){++i&&m()}())}catch(e){return i}}(0); maxStackSize"
-                )
+        with STPyV8.JSIsolate(), STPyV8.JSContext() as ctxt:
+            STPyV8.JSEngine.setStackLimit(512 * 1024)
+            newStackSize = ctxt.eval(
+                "var maxStackSize = function(i){try{(function m(){++i&&m()}())}catch(e){return i}}(0); maxStackSize"
+            )
 
         self.assertTrue(newStackSize > oldStackSize * 2)
