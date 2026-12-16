@@ -19,12 +19,12 @@ Wrapping a JavaScript function in a Python function:
 import STPyV8
 
 with STPyV8.JSContext() as ctxt:
-  upcase = ctxt.eval("""
+    upcase = ctxt.eval("""
     ( (lowerString) => {
         return lowerString.toUpperCase();
     })
   """)
-  print(upcase("hello world!"))
+    print(upcase("hello world!"))
 ```
 
 ```Shell
@@ -42,15 +42,17 @@ Exporting a Python class into V8 and using it from JavaScript:
 # meaning.py
 import STPyV8
 
+
 class MyClass(STPyV8.JSClass):
-  def reallyComplexFunction(self, addme):
-    return 10 * 3 + addme
+    def reallyComplexFunction(self, addme):
+        return 10 * 3 + addme
+
 
 my_class = MyClass()
 
 with STPyV8.JSContext(my_class) as ctxt:
-  meaning = ctxt.eval("this.reallyComplexFunction(2) + 10;")
-  print("The meaning of life: " + str(meaning))
+    meaning = ctxt.eval("this.reallyComplexFunction(2) + 10;")
+    print("The meaning of life: " + str(meaning))
 ```
 
 ```Shell
@@ -69,7 +71,7 @@ Calling methods on a JavaScript class from Python code:
 import STPyV8
 
 with STPyV8.JSContext() as ctxt:
-  ctxt.eval("""
+    ctxt.eval("""
     class Circle {
       constructor(radius) {
         this.radius = radius;
@@ -82,8 +84,8 @@ with STPyV8.JSContext() as ctxt:
       }
   }
   """)
-  circle = ctxt.eval("new Circle(10)")
-  print("Area of the circle: " + str(circle.area))
+    circle = ctxt.eval("new Circle(10)")
+    print("Area of the circle: " + str(circle.area))
 ```
 
 ```Shell

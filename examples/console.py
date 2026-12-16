@@ -2,7 +2,8 @@
 
 # console.py - run javascipt using a custom console
 
-from logging import getLogger, basicConfig, INFO
+from logging import INFO, basicConfig, getLogger
+
 import STPyV8 as V8
 
 basicConfig(format="%(asctime)-15s %(message)s", datefmt="%Y-%m-%d %H:%M:%S")
@@ -10,7 +11,7 @@ log = getLogger("myapp")
 log.setLevel(INFO)
 
 
-class Console(object):
+class Console:
     def log(self, message):
         log.info(message)
 
