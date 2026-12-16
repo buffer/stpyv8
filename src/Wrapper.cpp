@@ -776,31 +776,6 @@ void CPythonObject::IndexedEnumerator(const v8::PropertyCallbackInfo<v8::Array>&
     END_HANDLE_EXCEPTION_NO_INTERCEPT(v8::Handle<v8::Array>())
 }
 
-#define GEN_ARG(z, n, data) CJavascriptObject::Wrap(info[n])
-#define GEN_ARGS(count) BOOST_PP_ENUM(count, GEN_ARG, NULL)
-
-#define GEN_CASE_PRED(r, state) \
-  BOOST_PP_NOT_EQUAL( \
-    BOOST_PP_TUPLE_ELEM(2, 0, state), \
-    BOOST_PP_INC(BOOST_PP_TUPLE_ELEM(2, 1, state)) \
-  ) \
-  /**/
-
-#define GEN_CASE_OP(r, state) \
-  ( \
-    BOOST_PP_INC(BOOST_PP_TUPLE_ELEM(2, 0, state)), \
-    BOOST_PP_TUPLE_ELEM(2, 1, state) \
-  ) \
-  /**/
-
-#define GEN_CASE_MACRO(r, state) \
-  case BOOST_PP_TUPLE_ELEM(2, 0, state): { \
-    result = self(GEN_ARGS(BOOST_PP_TUPLE_ELEM(2, 0, state))); \
-    break; \
-  } \
-  /**/
-
-
 void CPythonObject::Caller(const v8::FunctionCallbackInfo<v8::Value>& info)
 {
     v8::HandleScope handle_scope(info.GetIsolate());
@@ -826,14 +801,22 @@ void CPythonObject::Caller(const v8::FunctionCallbackInfo<v8::Value>& info)
 
     py::object result;
 
-    switch (info.Length())
-    {
-        BOOST_PP_FOR((0, 10), GEN_CASE_PRED, GEN_CASE_OP, GEN_CASE_MACRO)
-    default:
-        info.GetIsolate()->ThrowException(v8::Exception::Error(v8::String::NewFromUtf8(info.GetIsolate(), "too many arguments").ToLocalChecked()));
+    // Build the argument tuple dynamically so there is no hard limit on the
+    // number of arguments passed from JavaScript to a Python callable.
+    const int argc = info.Length();
+    py::object args(py::handle<>(::PyTuple_New(argc)));
 
-        CALLBACK_RETURN_NO_INTERCEPT(v8::Undefined(info.GetIsolate()));
+    for (int i = 0; i < argc; i++)
+    {
+        // PyTuple_SetItem steals a reference
+        ::PyTuple_SetItem(args.ptr(), i, py::incref(CJavascriptObject::Wrap(info[i]).ptr()));
     }
+
+    PyObject *ret = ::PyObject_CallObject(self.ptr(), args.ptr());
+
+    if (ret == NULL) py::throw_error_already_set();
+
+    result = py::object(py::handle<>(ret));
 
     CALLBACK_RETURN_NO_INTERCEPT(Wrap(result));
 

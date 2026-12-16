@@ -215,6 +215,19 @@ class TestWrapper(unittest.TestCase):
         with STPyV8.JSContext(Global()) as ctxt:
             self.assertEqual("hello world", ctxt.eval("hello('world')"))
 
+    def testCallManyArgs(self):
+        class Collector:
+            def __call__(self, *args):
+                return len(args)
+
+        class Global(STPyV8.JSClass):
+            collect = Collector()
+
+        with STPyV8.JSContext(Global()) as ctxt:
+            for n in (0, 10, 11, 12, 100, 1000):
+                args = ", ".join(str(i) for i in range(n))
+                self.assertEqual(n, ctxt.eval(f"collect({args})"))
+
     def testJSFunction(self):
         with STPyV8.JSContext() as ctxt:
             hello = ctxt.eval("(function (name) { return 'Hello ' + name; })")
