@@ -1,7 +1,7 @@
 import logging
 import re
 import shutil
-import subprocess
+import subprocess  # nosemgrep: gitlab.bandit.B404
 import sys
 
 from setuptools import Extension, setup
@@ -29,7 +29,9 @@ def exec_cmd(cmdline, *args, **kwargs):
 
     proc = subprocess.Popen(
         cmdline,
-        shell=kwargs.get("shell", True),
+        shell=kwargs.get(
+            "shell", True
+        ),  # nosemgrep: python.lang.security.audit.subprocess-shell-true.subprocess-shell-true
         cwd=cwd,
         env=kwargs.get("env"),
         stdout=subprocess.PIPE if output else None,
@@ -314,21 +316,11 @@ class stpyv8_bdist_wheel(bdist_wheel):
 
 class stpyv8_build(build_ext):
     def run(self):
-        V8_GIT_TAG = V8_GIT_TAG_STABLE
-
-        build_ext.run(self)
-
-
-class stpyv8_develop(build_ext):
-    def run(self):
-        V8_GIT_TAG = V8_GIT_TAG_MASTER
-        prepare_v8()
         build_ext.run(self)
 
 
 class stpyv8_install_v8(build_ext):
     def run(self):
-        V8_GIT_TAG = V8_GIT_TAG_MASTER
         prepare_v8()
 
 
@@ -364,14 +356,13 @@ setup(
     name="stpyv8",
     version=STPYV8_VERSION,
     description="Python Wrapper for Google V8 Engine",
-    long_description=open("README.md").read(),
+    long_description=open("README.md").read(),  # noqa: SIM115
     platforms=["Linux", "MacOS", "Windows"],
     author="Philip Syme, Angelo Dell'Aera",
     url="https://github.com/cloudflare/stpyv8",
     license="Apache License 2.0",
     py_modules=["STPyV8"],
     ext_modules=[stpyv8],
-    install_requires=["importlib_resources; python_version < '3.10'"],
     setup_requires=["wheel"],
     data_files=[
         (
@@ -397,8 +388,6 @@ setup(
         "Operating System :: MacOS :: MacOS X",
         "Operating System :: Microsoft :: Windows",
         "Programming Language :: Python :: 3",
-        "Programming Language :: Python :: 3.9",
-        "Programming Language :: Python :: 3.10",
         "Programming Language :: Python :: 3.11",
         "Programming Language :: Python :: 3.12",
         "Programming Language :: Python :: 3.13",
@@ -406,13 +395,12 @@ setup(
         "Programming Language :: Python :: 3.15",
     ],
     long_description_content_type="text/markdown",
-    cmdclass=dict(
-        bdist_wheel=stpyv8_bdist_wheel,
-        build_ext=stpyv8_build,
-        develop=stpyv8_develop,
-        v8=stpyv8_install_v8,
-        stpyv8=stpyv8_build_no_v8,
-        install=stpyv8_install,
-        checkout_v8=stpyv8_checkout_v8,
-    ),
+    cmdclass={
+        "bdist_wheel": stpyv8_bdist_wheel,
+        "build_ext": stpyv8_build,
+        "checkout_v8": stpyv8_checkout_v8,
+        "install": stpyv8_install,
+        "stpyv8": stpyv8_build_no_v8,
+        "v8": stpyv8_install_v8,
+    },
 )

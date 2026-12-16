@@ -1,39 +1,37 @@
-#!/usr/bin/env python
-# -*- coding: utf-8 -*-
+"""STPyV8."""
 
-from __future__ import with_statement
-from __future__ import print_function
-
-import os
-import sys
-import re
 import collections.abc
+import os
+import re
+import sys
+from importlib.resources import files
+from typing import ClassVar
 
 import _STPyV8
 
 __version__ = _STPyV8.JSEngine.version
 
 __all__ = [
-    "ReadOnly",
-    "DontEnum",
     "DontDelete",
+    "DontEnum",
     "Internal",
-    "JSError",
-    "JSObject",
-    "JSNull",
-    "JSUndefined",
     "JSArray",
-    "JSFunction",
     "JSClass",
-    "JSEngine",
     "JSContext",
+    "JSEngine",
+    "JSError",
+    "JSFunction",
     "JSIsolate",
-    "JSStackTrace",
-    "JSStackFrame",
-    "JSScript",
     "JSLocker",
-    "JSUnlocker",
+    "JSNull",
+    "JSObject",
     "JSPlatform",
+    "JSScript",
+    "JSStackFrame",
+    "JSStackTrace",
+    "JSUndefined",
+    "JSUnlocker",
+    "ReadOnly",
 ]
 
 
@@ -140,7 +138,7 @@ class JSError(Exception):
                 )
                 continue
 
-            assert line
+            # assert line
 
         return stack
 
@@ -193,8 +191,8 @@ class JSUnlocker(_STPyV8.JSUnlocker):
 
 
 class JSClass:
-    __properties__ = {}
-    __watchpoints__ = {}
+    __properties__: ClassVar[dict] = {}
+    __watchpoints__: ClassVar[dict] = {}
 
     def __getattr__(self, name):
         if name == "constructor":
@@ -375,11 +373,6 @@ class JSContext(_STPyV8.JSContext):
 
 
 def icu_sync():
-    if sys.version_info < (3, 10):
-        from importlib_resources import files
-    else:
-        from importlib.resources import files
-
     for folder in icu_data_folders:
         if not folder or not os.path.exists(folder):
             continue

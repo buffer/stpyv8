@@ -7,16 +7,14 @@ DEPOT_HOME = os.environ.get("DEPOT_HOME", os.path.join(STPYV8_HOME, "depot_tools
 V8_HOME = os.environ.get("V8_HOME", os.path.join(STPYV8_HOME, "v8"))
 
 V8_GIT_URL = "https://chromium.googlesource.com/v8/v8.git"
-V8_GIT_TAG_STABLE = "15.9.128.52"
-V8_GIT_TAG_MASTER = "master"
-V8_GIT_TAG = V8_GIT_TAG_STABLE
+V8_GIT_TAG = "15.9.128.52"
 DEPOT_GIT_URL = "https://chromium.googlesource.com/chromium/tools/depot_tools.git"
-
-STPYV8_VERSION = V8_GIT_TAG_STABLE
+STPYV8_VERSION = V8_GIT_TAG
 
 v8_deps_linux = os.environ.get("V8_DEPS_LINUX", "1") in ("1",)
 
 os.environ["PATH"] = f"{os.environ.get('PATH', '')}:{DEPOT_HOME}"
+
 
 gn_args = {
     "clang_use_chrome_plugins": "false",
@@ -25,7 +23,7 @@ gn_args = {
     "is_cfi": "false",
     "is_clang": "true",
     "is_component_build": "false",
-    "is_debug": "true" if os.environ.get("STPYV8_DEBUG") else "false",
+    "is_debug": "false",
     "strip_debug_info": "true",
     "treat_warnings_as_errors": "false",
     "use_custom_libcxx": "false",
@@ -34,7 +32,7 @@ gn_args = {
     "use_thin_lto": "false",
     "v8_deprecation_warnings": "false",
     "v8_enable_backtrace": "false",
-    "v8_enable_builtins_optimization": "false" if platform.system() in ("Darwin", ) else "true",
+    "v8_enable_builtins_optimization": "true",
     "v8_enable_disassembler": "false",
     "v8_enable_ecma402_icu4x": "false",
     "v8_enable_gdbjit": "false",
@@ -134,7 +132,13 @@ if os.name in ("nt",):
         include_dirs.add(os.path.join(os.environ["Python_ROOT_DIR"], "include"))
         library_dirs.add(os.path.join(os.environ["Python_ROOT_DIR"], "libs"))
 
-    libraries += ["winmm", "ws2_32", "Advapi32", "dbghelp", "v8_monolith"]
+    libraries += [
+        "winmm",
+        "ws2_32",
+        "Advapi32",
+        "dbghelp",
+        "v8_monolith",
+    ]
     extra_compile_args += [
         "/O2",
         "/GL",
@@ -145,7 +149,12 @@ if os.name in ("nt",):
         "/std:c++20",
         "/Zc:__cplusplus",
     ]
-    extra_link_args += ["/DLL", "/OPT:REF", "/OPT:ICF", "/MACHINE:X64"]
+    extra_link_args += [
+        "/DLL",
+        "/OPT:REF",
+        "/OPT:ICF",
+        "/MACHINE:X64",
+    ]
     macros += [
         ("HAVE_SNPRINTF", None),
     ]
@@ -192,10 +201,17 @@ elif os.name in ("posix",):
         # include_dirs.add("/opt/homebrew/Cellar/boost/1.92.0_1/include")
 
 
+if os.environ.get("STPYV8_DEBUG"):
+    gn_args["is_debug"] = "true"
+
+if platform.system() == "Darwin":
+    gn_args["v8_enable_builtins_optimization"] = "false"
+
 if platform.system() == "Windows":
-    # V8's libclang-based "metagen" step fails to extract object layouts under the MSVC ABI
-    # (e.g. "v8::internal::ExtendedMap: fields end at 73, class size is 76"). V8 supports
-    # switching it off to fall back to the Torque-generated instance types and layouts.
+    # V8's libclang-based "metagen" step fails to extract object layouts
+    # under the MSVC ABI (e.g. "v8::internal::ExtendedMap: fields end at
+    # 73, class size is 76"). V8 supports switching it off to fall back
+    # to the Torque-generated instance types and layouts.
     gn_args["v8_use_metagen"] = "false"
 
 GN_ARGS = " ".join(f"{key}={value}" for key, value in gn_args.items())
