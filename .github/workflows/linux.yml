@@ -12,12 +12,16 @@ jobs:
     # Cloning the repository is still necessary in any case
     # to calculate the hash for the cache key
     name: Build Google V8
-    runs-on: ubuntu-20.04
+    runs-on: ${{ matrix.os }}
+    strategy:
+      matrix:
+        os: [ubuntu-24.04]
+        platform: [x64]
     outputs:
       v8-hash: ${{ steps.build-v8.outputs.v8-hash }}
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
       - name: Clone Google V8
         run: |
           python -m pip install wheel
@@ -38,10 +42,27 @@ jobs:
         if: ${{ steps.restore-v8.outputs.cache-hit != 'true' }}
         continue-on-error: false
         run: |
+          sudo apt-get install -y build-essential g++ libstdc++-13-dev
           echo "v8-hash=${{ hashFiles('v8/src/**') }}" >> "$GITHUB_OUTPUT"
           python -m pip install wheel
           echo "::group::v8"
           python setup.py v8
+          echo "::endgroup::"
+      - name: Inspect Google V8 build output (diagnostics)
+        if: ${{ steps.restore-v8.outputs.cache-hit != 'true' }}
+        continue-on-error: true
+        run: |
+          OUT=v8/out.gn/x64.release.sample
+          echo "::group::args.gn"; cat $OUT/args.gn; echo "::endgroup::"
+          echo "::group::compiler"; v8/third_party/llvm-build/Release+Asserts/bin/clang++ --version; echo "::endgroup::"
+          echo "::group::object file types"
+          mkdir -p /tmp/monolith && cd /tmp/monolith
+          ar x "$GITHUB_WORKSPACE/$OUT/obj/libv8_monolith.a" stack_trace.o stack_trace_posix.o bits.o
+          file stack_trace.o stack_trace_posix.o bits.o
+          readelf -h stack_trace.o | grep -E "Class|Machine|Type" || true
+          echo "::endgroup::"
+          echo "::group::count of non-ELF members"
+          cd /tmp/monolith && ar x "$GITHUB_WORKSPACE/$OUT/obj/libv8_monolith.a" && file *.o | grep -vc "ELF 64-bit" || true
           echo "::endgroup::"
       - name: Save Google V8 to cache
         uses: actions/cache/save@main
@@ -63,20 +84,21 @@ jobs:
       STPYV8_BOOST_PYTHON: boost_python${{ matrix.python-version }}
     strategy:
       matrix:
-        os: [ubuntu-20.04]
-        python-version: ['3.9', '3.10', '3.11', '3.12', '3.13']
-        boost-version: [1.87.0]
-        boost-version-snake: ['1_87_0']
+        os: [ubuntu-24.04]
+        platform: [x64]
+        python-version: ['3.10', '3.11', '3.12', '3.13', '3.14', '3.15']
+        boost-version: [1.93.0]
+        boost-version-snake: ['1_93_0']
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python-version }}
       - name: Download Boost
         id: download-boost
-        uses: suisei-cn/actions-download-file@v1.6.0
+        uses: suisei-cn/actions-download-file@v1.6.1
         with:
           url: https://archives.boost.io/release/${{ matrix.boost-version }}/source/boost_${{matrix.boost-version-snake }}.zip
       - name: Install Boost
@@ -85,7 +107,18 @@ jobs:
           unzip -q ${{ steps.download-boost.outputs.filename }}
           cd boost_${{ matrix.boost-version-snake }}
           ./bootstrap.sh
-          sudo ./b2 install -j 8 --with-system --with-python --with-filesystem --with-iostreams --with-date_time --with-thread
+          sudo ./b2 install \
+            --with-system \
+            --with-python \
+            --with-filesystem \
+            --with-iostreams \
+            --with-date_time \
+            --with-thread \
+            address-model=64 \
+            architecture=x86 \
+            link=static,shared \
+            variant=release \
+            -j 8
       - name: Restore Google V8 from cache
         id: restore-v8
         uses: actions/cache/restore@main
@@ -95,20 +128,64 @@ jobs:
             v8/out.gn/x64.release.sample/icudtl.dat
             v8/include
           key: linux-build-v8-${{ needs.build-v8.outputs.v8-hash }}
+      - name: Inspect restored V8 monolith (diagnostics)
+        continue-on-error: true
+        run: |
+          A="$GITHUB_WORKSPACE/v8/out.gn/x64.release.sample/obj/libv8_monolith.a"
+          ld --version | head -1; g++ --version | head -1
+          echo "::group::duplicate member names in archive"
+          ar t "$A" | sort | uniq -cd | sort -rn | head -40
+          echo "::endgroup::"
+          mkdir -p /tmp/monolith && cd /tmp/monolith
+          for n in stack_trace.o stack_trace_posix.o; do
+            c=$(ar t "$A" | grep -cx "$n")
+            echo "::group::$n appears $c time(s)"
+            for i in $(seq 1 "$c"); do
+              rm -f "$n"; ar xN "$i" "$A" "$n"
+              echo "--- instance $i"; file "$n"
+              readelf -h "$n" 2>&1 | grep -E "Class|Machine|OS/ABI|Flags" || true
+              readelf -p .comment "$n" 2>&1 | head -4 || true
+            done
+            echo "::endgroup::"
+          done
+          echo "::group::relocation section types in stack_trace.o (CREL = 0x40000020)"
+          rm -f stack_trace.o; ar x "$A" stack_trace.o
+          readelf -S -W stack_trace.o | grep -iE "rela|crel|40000020|unknown" | head -8 || true
+          echo "::endgroup::"
+          echo "::group::members the archive tools cannot parse"
+          nm -A "$A" 2>&1 >/dev/null | head -20
+          echo "::endgroup::"
       - name: Install dependencies
         run: |
           pip install --upgrade pip setuptools wheel auditwheel patchelf pytest pytest-order
+      - name: Select a CREL-capable linker
+        run: |
+          # Chromium's clang emits ELF CREL relocations; GNU ld < 2.43 cannot read them.
+          sudo apt-get update -qq
+          LLD_DIR=""
+          for v in 20 19; do
+            if sudo apt-get install -y -qq "lld-$v"; then LLD_DIR="/usr/lib/llvm-$v/bin"; break; fi
+          done
+          if [ -n "$LLD_DIR" ] && [ -x "$LLD_DIR/ld.lld" ]; then
+            # Put ld.lld on PATH so a bare -fuse-ld=lld (from LDFLAGS or extra_link_args) resolves.
+            sudo ln -sf "$LLD_DIR/ld.lld" /usr/local/bin/ld.lld
+            command -v ld.lld
+            ld.lld --version
+            echo "STPYV8_LDFLAGS=-fuse-ld=lld -B$LLD_DIR -L/usr/lib -L/usr/lib/x86_64-linux-gnu" >> "$GITHUB_ENV"
+          else
+            echo "::warning::No lld-19/lld-20 available; falling back to GNU ld"
+            echo "STPYV8_LDFLAGS=-L/usr/lib -L/usr/lib/x86_64-linux-gnu" >> "$GITHUB_ENV"
+          fi
       - name: Build wheel
         run: |
           python setup.py sdist bdist_wheel --skip-build-v8 -d stpyv8-linux-wheelhouse-${{ matrix.python-version }}
         env:
-          INCLUDE: ${{ env.INCLUDE }};${{ steps.install-python.outputs.python-path
-            }}include
+          INCLUDE: ${{ env.INCLUDE }};${{ steps.install-python.outputs.python-path }}include
           V8_DEPS_LINUX: 0
           LDFLAGS: -L/usr/lib -L/usr/lib/x86_64-linux-gnu
       - name: Repair wheel
         run: |
-          auditwheel repair --plat manylinux_2_31_x86_64 -w stpyv8-linux-${{ matrix.python-version }} stpyv8-linux-wheelhouse-${{ matrix.python-version }}/*.whl
+          auditwheel repair --plat manylinux_2_39_x86_64 -w stpyv8-linux-${{ matrix.python-version }} stpyv8-linux-wheelhouse-${{ matrix.python-version }}/*.whl
       - name: Install wheel
         run: |
           python -m pip install stpyv8-linux-${{ matrix.python-version }}/*.whl
@@ -116,7 +193,7 @@ jobs:
         run: |
           pytest -v
       - name: Upload wheel
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: stpyv8-linux-python${{ matrix.python-version }}
           path: stpyv8-linux-${{ matrix.python-version }}/*.whl
