@@ -942,11 +942,11 @@ class TestWrapper(unittest.TestCase):
 
                 obj = Hello()
 
-                self.assertEqual(1, sys.getrefcount(obj))
+                self.assertEqual(2 if sys.version_info < (3, 14) else 1, sys.getrefcount(obj))
 
                 fn(obj)
 
-                self.assertEqual(3, sys.getrefcount(obj))
+                self.assertEqual(4 if sys.version_info < (3, 14) else 3, sys.getrefcount(obj))
 
                 del obj
 
